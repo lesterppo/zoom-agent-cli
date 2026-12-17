@@ -47,8 +47,7 @@ jobs:
             printf '%s' "$ZOOM_MEETINGS_YAML" > meetings.yaml
             echo "config: restored from secret"
           else
-            cp meetings.example.yaml meetings.yaml
-            echo "config: example only (no meetings secret)"
+            echo "config: NONE (no meetings secret; attend will no-op)"
           fi
           if [ -n "$ZOOM_STORAGE_STATE_B64" ]; then
             printf '%s' "$ZOOM_STORAGE_STATE_B64" | base64 -d > "$RUNNER_TEMP/zoom-storage-state.json"
@@ -58,14 +57,37 @@ jobs:
           else
             echo "signed-in state: NONE (anonymous; expect bot_blocked)"
           fi
+      - name: Due gate (cheap; cron ticks install nothing when not due)
+        id: gate
+        env:
+          MODE: ${{ inputs.mode || 'attend' }}
+          MEETING: ${{ inputs.meeting }}
+        run: |
+          if [ "$MODE" = "test" ]; then echo "go=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ ! -f meetings.yaml ]; then
+            echo "no meetings config; nothing to attend"
+            echo "go=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          pip install -q pyyaml
+          set +e
+          if [ -n "$MEETING" ]; then
+            python3 zoom_agent.py attend --config meetings.yaml --meeting "$MEETING" --dry-run
+          else
+            python3 zoom_agent.py attend --config meetings.yaml --dry-run
+          fi
+          code=$?
+          if [ "$code" = "0" ]; then echo "go=1" >> "$GITHUB_OUTPUT";
+          else echo "go=0" >> "$GITHUB_OUTPUT"; echo "not due (exit $code)"; fi
       - name: Install CLI deps + Chromium
+        if: steps.gate.outputs.go == '1'
         run: |
           pip install -q -r requirements.txt
           python -m playwright install --with-deps chromium
       - name: Whoami (signed-in check)
-        if: env.ZOOM_STORAGE_STATE != ''
+        if: steps.gate.outputs.go == '1' && env.ZOOM_STORAGE_STATE != ''
         run: xvfb-run -a python3 zoom_agent.py whoami || true
       - name: Join (test meeting or due meeting)
+        if: steps.gate.outputs.go == '1'
         env:
           MODE: ${{ inputs.mode || 'attend' }}
           MEETING: ${{ inputs.meeting }}
