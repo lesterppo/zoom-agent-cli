@@ -80,8 +80,9 @@ base64 -w0 zoom-storage-state.json | gh secret set ZOOM_STORAGE_STATE_B64
 gh secret set ZOOM_MEETINGS_YAML < meetings.yaml
 ```
 
-The export file is a credential — never commit/share it, keep the repo
-private, revoke by signing out of Zoom. Without the secret, Actions joins
+The export file is a credential — never commit/share it, revoke by signing out of Zoom.
+Actions secrets are encrypted and fork PRs never receive them, but a
+private fork is still the safer home for a session secret. Without the secret, Actions joins
 run anonymous and are expected to end `bot_blocked` (exit 3, red run with
 evidence). GitHub secrets cap at 48KB; `export-state` reports the size.
 
