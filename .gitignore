@@ -1,0 +1,6 @@
+meetings.yaml
+evidence/
+__pycache__/
+*.pyc
+.env
+zoom-storage-state.json
