@@ -1,0 +1,95 @@
+name: zoom-attend
+# Cron job that automatically joins due Zoom meetings.
+#
+# Signed-in route (required — anonymous joins are bot-blocked by Zoom,
+# live-verified 2026-12-18): on your own machine run
+#   zoom-agent login
+#   zoom-agent export-state --out zoom-storage-state.json
+#   base64 -w0 zoom-storage-state.json | gh secret set ZOOM_STORAGE_STATE_B64
+# (or paste it in repo Settings > Secrets yourself — never share the file;
+# it is a credential. Export is filtered to Zoom domains only, so a Google
+# SSO session sharing the profile is NOT exported. Keep this repo private.)
+#
+# Meetings config secret ZOOM_MEETINGS_YAML (same content as meetings.yaml).
+# Without the storage-state secret, joins run anonymous and are expected to
+# end bot_blocked (exit 3) — the run goes red with evidence attached.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test = join Zoom test meeting; attend = due/config meeting"
+        type: choice
+        options: [test, attend]
+        default: test
+      meeting:
+        description: "Meeting name to force (attend mode; empty = due check)"
+        required: false
+      stay_min:
+        description: "Minutes to stay in test meeting"
+        default: "1"
+jobs:
+  attend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Restore config + signed-in state from secrets
+        env:
+          ZOOM_MEETINGS_YAML: ${{ secrets.ZOOM_MEETINGS_YAML }}
+          ZOOM_STORAGE_STATE_B64: ${{ secrets.ZOOM_STORAGE_STATE_B64 }}
+        run: |
+          if [ -n "$ZOOM_MEETINGS_YAML" ]; then
+            printf '%s' "$ZOOM_MEETINGS_YAML" > meetings.yaml
+            echo "config: restored from secret"
+          else
+            cp meetings.example.yaml meetings.yaml
+            echo "config: example only (no meetings secret)"
+          fi
+          if [ -n "$ZOOM_STORAGE_STATE_B64" ]; then
+            printf '%s' "$ZOOM_STORAGE_STATE_B64" | base64 -d > "$RUNNER_TEMP/zoom-storage-state.json"
+            chmod 600 "$RUNNER_TEMP/zoom-storage-state.json"
+            echo "ZOOM_STORAGE_STATE=$RUNNER_TEMP/zoom-storage-state.json" >> "$GITHUB_ENV"
+            echo "signed-in state: restored from secret"
+          else
+            echo "signed-in state: NONE (anonymous; expect bot_blocked)"
+          fi
+      - name: Install CLI deps + Chromium
+        run: |
+          pip install -q -r requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Whoami (signed-in check)
+        if: env.ZOOM_STORAGE_STATE != ''
+        run: xvfb-run -a python3 zoom_agent.py whoami || true
+      - name: Join (test meeting or due meeting)
+        env:
+          MODE: ${{ inputs.mode || 'attend' }}
+          MEETING: ${{ inputs.meeting }}
+          STAY_MIN: ${{ inputs.stay_min || '1' }}
+        run: |
+          set +e
+          if [ "$MODE" = "test" ]; then
+            xvfb-run -a python3 zoom_agent.py test --stay-min "$STAY_MIN"
+          else
+            if [ -n "$MEETING" ]; then
+              xvfb-run -a python3 zoom_agent.py attend --config meetings.yaml --meeting "$MEETING"
+            else
+              xvfb-run -a python3 zoom_agent.py attend --config meetings.yaml
+            fi
+          fi
+          code=$?
+          echo "zoom-agent exit=$code" >> "$GITHUB_STEP_SUMMARY"
+          # exit 2 = nothing due / invalid: cron tick is a green no-op
+          if [ "$code" = "2" ] && [ "$MODE" != "test" ]; then exit 0; fi
+          exit $code
+      - name: Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zoom-evidence
+          path: ~/.zoom-agent/out/
+          if-no-files-found: ignore
