@@ -1,0 +1,15 @@
+# zoom-agent attendance config. Copy to meetings.yaml (gitignored) and fill in.
+# Cron (`zoom-agent cron install`) checks every 5 min and joins due meetings
+# muted with camera off, via your signed-in profile if one exists.
+timezone: Asia/Hong_Kong
+defaults:
+  display_name: "Meeting Attendee"
+  duration_min: 60
+  join_lead_min: 4
+  join_grace_min: 2
+
+meetings:
+  - name: "Daily Standup"
+    zoom_url: "https://zoom.us/j/1234567890?pwd=REPLACE_ME"
+    start: "09:30"            # daily HH:MM, or one-off "YYYY-MM-DD HH:MM"
+    duration_min: 30
