@@ -19,9 +19,11 @@ button can silently no-op). So: sign in once into a persistent profile on a
 machine you control, then join/attend/cron reuse it.
 
 ```bash
-pip install -r requirements.txt
-python -m playwright install chromium
-ln -sf "$PWD/zoom_agent.py" ~/.local/bin/zoom-agent
+git clone https://github.com/lesterppo/zoom-agent-cli && cd zoom-agent-cli
+./install.sh        # deps + Playwright Chromium + ~/.local/bin/zoom-agent
+# manual equivalent:
+# pip install -r requirements.txt && python3 -m playwright install chromium
+# chmod +x zoom_agent.py && ln -sf "$PWD/zoom_agent.py" ~/.local/bin/zoom-agent
 
 zoom-agent doctor
 zoom-agent login                 # headed browser; YOU sign in, profile saved
