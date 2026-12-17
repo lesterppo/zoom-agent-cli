@@ -8,7 +8,8 @@ name: zoom-attend
 #   base64 -w0 zoom-storage-state.json | gh secret set ZOOM_STORAGE_STATE_B64
 # (or paste it in repo Settings > Secrets yourself — never share the file;
 # it is a credential. Export is filtered to Zoom domains only, so a Google
-# SSO session sharing the profile is NOT exported. Keep this repo private.)
+# SSO session sharing the profile is NOT exported. Secrets are encrypted
+# and fork PRs never receive them; a private fork is safer for the secret.)
 #
 # Meetings config secret ZOOM_MEETINGS_YAML (same content as meetings.yaml).
 # Without the storage-state secret, joins run anonymous and are expected to
